@@ -1,19 +1,19 @@
 ---
 name: wechat-sync
-description: 同步微信公众号后台的近期数据。用户说「同步微信数据」「去后台同步一下」「同步公众号数据」「拉一下后台数据」时使用：检查登录态，必要时生成登录二维码让用户扫，然后自动打开后台导出近 30 天数据、解析成 CSV 并重建数据看板。
-whenToUse: 用户要把公众号后台数据同步到工作区，或数据看板需要刷新时。
+description: 同步微信公众号后台的近期数据。用户说「同步微信数据」「去后台同步一下」「同步公众号数据」「拉一下后台数据」时使用：检查登录态，必要时生成登录二维码让用户扫，然后自动打开后台导出近 30 天数据并解析成 CSV；同步完用 node tools/report.js 出结论，不生成页面。
+whenToUse: 用户要把公众号后台数据拉回本地，或手里的 CSV 需要刷新时。
 user-invocable: true
 ---
 
 # 同步微信后台数据
 
-把公众号后台「内容分析」近 30 天数据拉回本地，解析成 CSV，并重建看板。
-底层命令是 `automation/wechat-sync.js`，用独立的 Chrome 配置目录保存登录态。
+把公众号后台「内容分析」近 30 天数据拉回本地，解析成 CSV，再用命令行看结论。全程不生成 HTML。
+底层命令是 `tools/wechat-sync.js`，用独立的 Chrome 配置目录保存登录态。
 
 ## 1. 先看登录态
 
 ```bash
-node automation/wechat-sync.js status
+node tools/wechat-sync.js status
 ```
 
 - 退出码 `0`：常驻浏览器还在且登录有效，`sync` 不会要求扫码。
@@ -22,7 +22,7 @@ node automation/wechat-sync.js status
 ## 2. 同步（一条命令，必要时会出二维码）
 
 ```bash
-node automation/wechat-sync.js sync --timeout 300
+node tools/wechat-sync.js sync --timeout 300
 ```
 
 建议后台启动。它会：
@@ -31,13 +31,15 @@ node automation/wechat-sync.js sync --timeout 300
 2. 未登录时把二维码截到 `.wechat-profile/qr.png`，然后等扫码（默认 240 秒，可用 `--timeout` 调）。
 3. 用 `read_image` 把二维码展示给用户：微信扫，扫完在手机上点「确认登录」，扫完自动继续，不用重跑命令。
 4. 进入内容分析页，直接请求后台导出接口，拿到 xls。
-5. 解析成 `articles_30d.csv`、`daily_channel.csv`、`daily_share.csv`，重建 `07_数据看板/数据分析.html`。
+5. 解析成 `articles_30d.csv`、`daily_channel.csv`、`daily_share.csv`，写入 `02_数据调研/后台数据/奶爸实说-近30天导出/`。
 
-成功后打开看板并给关键数字：
+同步成功后直接看结论，不打开任何页面：
 
 ```bash
-open "07_数据看板/数据分析.html"
+node tools/report.js
 ```
+
+把报告里的区间、总量、渠道占比、单篇 Top3 用两三句话回给用户。
 
 **同步结束后浏览器默认留在后台**（登录态在内存里，下次可直接复用）。不要手动杀掉 `.wechat-profile` 相关的 Chrome 进程，否则下次又要扫码。需要关闭时用 `sync --close`。
 

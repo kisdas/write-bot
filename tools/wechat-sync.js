@@ -1,15 +1,15 @@
 /* ============================================================
  * 微信公众平台后台同步
  *
- *   node automation/wechat-sync.js login     # 打开窗口扫码登录（只需一次）
- *   node automation/wechat-sync.js status    # 查看登录态
- *   node automation/wechat-sync.js sync      # 同步近30天数据
+ *   node tools/wechat-sync.js login     # 打开窗口扫码登录（只需一次）
+ *   node tools/wechat-sync.js status    # 查看登录态
+ *   node tools/wechat-sync.js sync      # 同步近30天数据
  *        --headless   不弹窗（默认弹窗，失败时方便手动点导出）
  *        --keep-open  结束后不关浏览器
  *
  * 原理：用独立的 Chrome 配置目录（.wechat-profile）保存登录态，
  * 通过 CDP 打开「内容分析」页，点「导出」，接住下载的 xls，
- * 解析成三个 CSV，再重建数据看板。
+ * 解析成三个 CSV（articles_30d / daily_channel / daily_share）。
  *
  * 限制：登录必须你本人扫码；导出按钮的自动化是尽力而为，
  * 找不到时会提示你在已打开的窗口里手动点一下。
@@ -235,11 +235,6 @@ function importFile(file) {
   if (p.status !== 0) throw new Error('解析失败：' + (p.stderr || p.stdout || ''));
   console.log('  ' + p.stdout.trim());
 
-  console.log('重建数据看板…');
-  const d = spawnSync('node', [path.join(__dirname, 'build-dashboard.js')], { encoding: 'utf8' });
-  if (d.status !== 0) throw new Error('看板生成失败：' + (d.stderr || d.stdout || ''));
-  console.log('  ' + d.stdout.trim().replace(/\n/g, '\n  '));
-
   appendLog(`- ${new Date().toLocaleString('zh-CN')} 后台同步：${path.basename(dst)}`);
   return dst;
 }
@@ -308,7 +303,7 @@ async function cmdLogin(opts = {}) {
         console.log('二维码已保存：' + path.relative(ROOT, qr));
         console.log('请用微信扫码，扫码后还要在手机上点确认。');
       } else {
-        console.log('没找到二维码元素，请改用有界面模式：node automation/wechat-sync.js login --show');
+        console.log('没找到二维码元素，请改用有界面模式：node tools/wechat-sync.js login --show');
         return 1;
       }
     } else {
@@ -385,7 +380,7 @@ async function cmdSync(opts) {
     const file = await fetchExport(ctx.page, href);
     console.log('已获取：' + path.basename(file));
     importFile(file);
-    console.log('\n同步完成：02_数据调研/后台数据/ 已更新，看板已重建。');
+    console.log('\n同步完成：02_数据调研/后台数据/ 已更新。');
     return 0;
   } finally {
     await close(ctx, opts.keepOpen);
@@ -472,7 +467,7 @@ opts.loginTimeout = loginTimeout;
   else if (cmd === 'status') code = await cmdStatus();
   else if (cmd === 'sync') code = await cmdSync(opts);
   else {
-    console.error('用法：node automation/wechat-sync.js <login|status|sync> [--headless] [--keep-open]');
+    console.error('用法：node tools/wechat-sync.js <login|status|sync> [--headless] [--keep-open]');
     code = 1;
   }
   process.exitCode = code;

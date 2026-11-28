@@ -2,10 +2,10 @@
 """把公众号后台导出的《内容分析_近30天趋势.xls》拆成三个分析用 CSV。
 
 用法：
-    python3 automation/wechat/parse_trend.py <xls路径> <输出目录>
+    python3 tools/wechat/parse_trend.py <xls路径> <输出目录>
 
 输出：articles_30d.csv / daily_channel.csv / daily_share.csv
-依赖：xlrd（已随仓库放在 automation/vendor）
+依赖：xlrd（已随仓库放在 tools/vendor）
 """
 import csv
 import json
@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(BASE, "..", "vendor"))
 try:
     import xlrd
 except ImportError:
-    print("缺少 xlrd：请运行 python3 -m pip install --target automation/vendor xlrd==2.0.2", file=sys.stderr)
+    print("缺少 xlrd：请运行 python3 -m pip install --target tools/vendor xlrd==2.0.2", file=sys.stderr)
     sys.exit(1)
 
 
