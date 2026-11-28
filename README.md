@@ -57,9 +57,9 @@
 ## 七、同步微信后台数据
 
 - 说「同步微信数据」「去后台同步一下」触发技能 `wechat-sync`。
-- 首次要扫码：`node automation/wechat-sync.js login --qr` 会生成 `.wechat-profile/qr.png`，微信扫码一次即可；登录态只存在本机 `.wechat-profile/`（已 gitignore）。
-- 之后 `node automation/wechat-sync.js sync` 自动打开后台、导出近 30 天数据、解析 CSV、重建看板。
-- 后台页面变动导致自动点不到「导出」时，可在终端用 `sync --show` 打开有界面的浏览器手动点一下。
+- `node automation/wechat-sync.js sync` 一条命令完成：必要时生成二维码扫码 → 进入内容分析 → 直接请求导出接口 → 解析 CSV → 重建看板。
+- 登录态只存在本机 `.wechat-profile/`（已 gitignore）；同步后浏览器默认留在后台，下次直接复用，不用再扫码。
+- 没有常驻浏览器时 `status` 返回 2，`sync` 会自动出二维码。
 - 详细规则见 `.dsh/skills/wechat-sync/SKILL.md`。
 
 ## 八、升级预留

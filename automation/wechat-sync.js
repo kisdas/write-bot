@@ -69,7 +69,35 @@ async function connect(wsUrl) {
   };
 }
 
+/** 如果已经有一个常驻浏览器，直接接管它，不重新启动（保住内存里的登录态） */
+async function attachExisting() {
+  try {
+    const ver = await httpJson(`http://127.0.0.1:${PORT}/json/version`);
+    const browser = await connect(ver.webSocketDebuggerUrl);
+    let target = null;
+    for (let i = 0; i < 10; i++) {
+      const list = await httpJson(`http://127.0.0.1:${PORT}/json/list`);
+      target = list.find(t => t.type === 'page');
+      if (target) break;
+      await sleep(200);
+    }
+    if (!target) { try { browser.ws.close(); } catch (e) {} return null; }
+    const page = await connect(target.webSocketDebuggerUrl);
+    await page.send('Page.enable');
+    await page.send('Runtime.enable');
+    await page.send('Network.enable');
+    return { proc: null, browser, page, reused: true };
+  } catch (e) {
+    return null;
+  }
+}
+
 async function launch({ headless = false } = {}) {
+  const existing = await attachExisting();
+  if (existing) {
+    console.log('复用已打开的浏览器（登录态还在）');
+    return existing;
+  }
   if (!fs.existsSync(CHROME)) throw new Error('找不到 Chrome：' + CHROME);
   fs.mkdirSync(HOME_DIR, { recursive: true });
   fs.mkdirSync(DL_DIR, { recursive: true });
@@ -117,10 +145,13 @@ async function launch({ headless = false } = {}) {
   return { proc, browser, page };
 }
 
-async function close(ctx) {
+async function close(ctx, keepBrowser) {
   try { ctx.page.ws.close(); } catch (e) { /* ignore */ }
   try { ctx.browser.ws.close(); } catch (e) { /* ignore */ }
-  try { ctx.proc.kill(); } catch (e) { /* ignore */ }
+  // 复用的常驻浏览器不归本次运行所有，不能关，否则登录态又没了
+  if (!ctx.reused && !keepBrowser && ctx.proc) {
+    try { ctx.proc.kill(); } catch (e) { /* ignore */ }
+  }
 }
 
 async function evalJs(page, expression) {
@@ -171,52 +202,6 @@ async function clickExact(page, text) {
     return { ok: true, tag: hit[0].tagName, text: want };
   })()`;
   return evalJs(page, expr);
-}
-
-async function clickExport(page) {
-  const expr = `(() => {
-    const els = [...document.querySelectorAll('a,button,li,span,div')];
-    const hit = els.filter(e => {
-      const t = (e.textContent || '').trim();
-      if (!/导出/.test(t) || t.length > 12) return false;
-      const r = e.getBoundingClientRect();
-      const s = getComputedStyle(e);
-      return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
-    }).sort((a, b) => a.textContent.length - b.textContent.length);
-    if (!hit.length) {
-      return { ok: false, candidates: [...document.querySelectorAll('a,button')]
-        .map(e => (e.textContent || '').trim()).filter(Boolean).slice(0, 40) };
-    }
-    hit[0].click();
-    return { ok: true, tag: hit[0].tagName, text: (hit[0].textContent || '').trim() };
-  })()`;
-  return evalJs(page, expr);
-}
-
-function downloadFiles() {
-  if (!fs.existsSync(DL_DIR)) return [];
-  return fs.readdirSync(DL_DIR)
-    .filter(f => /\.(xls|xlsx|csv|zip)$/i.test(f))
-    .map(f => {
-      const p = path.join(DL_DIR, f);
-      return { name: f, path: p, size: fs.statSync(p).size, mtime: fs.statSync(p).mtimeMs };
-    });
-}
-
-async function waitForDownload(before, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
-  let stable = null;
-  while (Date.now() < deadline) {
-    await sleep(1000);
-    const files = downloadFiles().filter(f => !before.has(f.path) && f.size > 0);
-    const busy = fs.existsSync(DL_DIR) && fs.readdirSync(DL_DIR).some(f => f.endsWith('.crdownload'));
-    if (files.length && !busy) {
-      const newest = files.sort((a, b) => b.mtime - a.mtime)[0];
-      if (stable && stable.path === newest.path && stable.size === newest.size) return newest.path;
-      stable = newest;
-    }
-  }
-  return null;
 }
 
 function appendLog(line) {
@@ -272,19 +257,21 @@ function walk(dir) {
 /* ---------------- 命令 ---------------- */
 
 async function cmdStatus() {
-  const ctx = await launch({ headless: true });
+  const ctx = await attachExisting();
+  if (!ctx) {
+    console.log('登录态：没有常驻浏览器（下次同步会生成二维码）');
+    return 2;
+  }
   try {
-    await navigate(ctx.page, HOME_URL);
     const st = await loginState(ctx.page);
     if (st.ok) {
-      console.log('登录态：有效（配置目录 .wechat-profile）');
+      console.log('登录态：有效（复用常驻浏览器）');
       return 0;
     }
-    console.log('登录态：未登录或已过期');
-    console.log('请运行：node automation/wechat-sync.js login');
+    console.log('登录态：已过期，下次同步需要重新扫码');
     return 2;
   } finally {
-    await close(ctx);
+    await close(ctx, true);
   }
 }
 
@@ -348,62 +335,123 @@ async function cmdSync(opts) {
   const ctx = await launch({ headless: opts.headless });
   try {
     await navigate(ctx.page, HOME_URL);
-    const st = await loginState(ctx.page);
+    let st = await loginState(ctx.page);
+
+    // 登录态失效时，直接在当前会话里出二维码，扫完继续同步。
+    // 微信的会话 cookie 默认不跨浏览器进程保存，所以不能先 login 再 sync。
     if (!st.ok) {
-      console.error('未登录或登录已过期。');
-      console.error('请先运行：node automation/wechat-sync.js login');
-      return 2;
-    }
-    const token = (st.href.match(/[?&]token=(\d+)/) || [])[1];
-    console.log('已登录' + (token ? `（token ${token}）` : '') + '，打开内容分析…');
-
-    let landed = false;
-    if (token) {
-      await navigate(ctx.page, `https://mp.weixin.qq.com/misc/appmsganalysis?action=all&token=${token}&lang=zh_CN`);
-      const txt = await evalJs(ctx.page, 'document.body ? document.body.innerText.slice(0, 1200) : ""');
-      landed = /内容分析|数据分析|导出/.test(txt || '');
-    }
-    if (!landed) {
-      console.log('直接进入失败，尝试点左侧「内容分析」…');
-      await clickExact(ctx.page, '内容分析');
-      await sleep(3000);
-    }
-
-    const title = await evalJs(ctx.page, 'document.title');
-    console.log('当前页面：' + title);
-
-    const before = new Set(downloadFiles().map(f => f.path));
-    const click = await clickExport(ctx.page);
-    if (click && click.ok) {
-      console.log(`已点击导出（${click.tag}：${click.text}）`);
-    } else {
-      console.log('没有自动找到「导出」按钮。');
-      if (click && click.candidates && click.candidates.length) {
-        console.log('页面上的按钮候选：' + click.candidates.slice(0, 12).join(' / '));
+      if (opts.noLogin) {
+        console.error('未登录或登录已过期。');
+        return 2;
       }
-      console.log('请在打开的浏览器窗口里点一下「导出」，我会继续等文件。');
+      const qr = await captureQr(ctx.page);
+      if (!qr) {
+        console.error('未登录，且没找到登录二维码。请稍后重试。');
+        return 2;
+      }
+      console.log('未登录，二维码已保存：' + path.relative(ROOT, qr));
+      console.log('请用微信扫码，扫码后在手机上点确认；确认后会自动继续同步，不用重新运行命令。');
+      const deadline = Date.now() + (opts.loginTimeout || 240000);
+      while (Date.now() < deadline) {
+        await sleep(2000);
+        st = await loginState(ctx.page);
+        if (st.ok) break;
+      }
+      if (!st.ok) {
+        console.error('等待登录超时，二维码可能已过期。请重新运行 sync 生成新码。');
+        return 2;
+      }
+      console.log('登录成功，继续同步…');
+      await sleep(1500);
+      st = await loginState(ctx.page);
     }
 
-    await sleep(1500);
-    for (const t of ['确定', '确认', '下载']) await clickExact(ctx.page, t);
+    // 把会话 cookie 延长保存，尽量让下次不用再扫码
+    const saved = await persistCookies(ctx).catch(() => 0);
+    if (saved) console.log(`已延长 ${saved} 个会话 cookie 的有效期`);
 
-    let file = await waitForDownload(before, 45000);
-    if (!file) {
-      console.log('45 秒内还没拿到文件，继续等 3 分钟；请确认浏览器里的导出操作。');
-      file = await waitForDownload(before, 180000);
-    }
-    if (!file) {
-      console.error('没有等到导出文件。可重试：node automation/wechat-sync.js sync --keep-open');
-      return 1;
-    }
+    const token = (st.href.match(/[?&]token=(\d+)/) || [])[1];
+    if (!token) throw new Error('登录后没有拿到 token，无法进入内容分析');
+    console.log(`已登录（token ${token}），打开内容分析…`);
 
-    console.log('拿到文件：' + path.basename(file));
+    await navigate(ctx.page, `https://mp.weixin.qq.com/misc/appmsganalysis?action=report&type=daily_v2&token=${token}&lang=zh_CN`);
+    const href = await waitForValue(
+      () => evalJs(ctx.page, `(() => { const a = document.querySelector('a.mass_all-downlink'); return a ? a.href : ''; })()`),
+      20000
+    );
+    if (!href) throw new Error('内容分析页没找到「下载数据明细」链接');
+
+    console.log('拉取导出文件…');
+    const file = await fetchExport(ctx.page, href);
+    console.log('已获取：' + path.basename(file));
     importFile(file);
     console.log('\n同步完成：02_数据调研/后台数据/ 已更新，看板已重建。');
     return 0;
   } finally {
-    if (!opts.keepOpen) await close(ctx);
+    await close(ctx, opts.keepOpen);
   }
+}
+
+/** 轮询直到 fn 返回真值 */
+async function waitForValue(fn, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try { const v = await fn(); if (v) return v; } catch (e) { /* 继续 */ }
+    await sleep(700);
+  }
+  return null;
+}
+
+/** 在登录会话里直接请求导出接口，把 xls 写进下载目录 */
+async function fetchExport(page, href) {
+  const raw = await evalJs(page, `(async () => {
+    const r = await fetch(${JSON.stringify(href)}, { credentials: 'include' });
+    if (!r.ok) return JSON.stringify({ error: 'HTTP ' + r.status });
+    const buf = new Uint8Array(await r.arrayBuffer());
+    let s = '';
+    const CH = 0x8000;
+    for (let i = 0; i < buf.length; i += CH) {
+      s += String.fromCharCode.apply(null, buf.subarray(i, i + CH));
+    }
+    return JSON.stringify({
+      len: buf.length,
+      cd: r.headers.get('content-disposition') || '',
+      b64: btoa(s)
+    });
+  })()`);
+  const info = JSON.parse(raw || '{}');
+  if (info.error) throw new Error('导出接口返回 ' + info.error);
+  const buf = Buffer.from(info.b64 || '', 'base64');
+  if (buf.length < 1024) throw new Error('导出内容过小（' + buf.length + ' 字节），可能不是 Excel');
+  const m = /filename="?([^";]+)"?/i.exec(info.cd || '');
+  const name = (m ? decodeURIComponent(m[1]) : `内容分析_${Date.now()}.xls`).replace(/[\\/]/g, '_');
+  fs.mkdirSync(DL_DIR, { recursive: true });
+  const out = path.join(DL_DIR, name);
+  fs.writeFileSync(out, buf);
+  return out;
+}
+
+/** 把 weixin.qq.com 的会话 cookie 改成 30 天有效，减少扫码次数 */
+async function persistCookies(ctx) {
+  let res;
+  try { res = await ctx.browser.send('Storage.getCookies', {}); }
+  catch (e) { res = await ctx.page.send('Network.getAllCookies', {}); }
+  const later = Math.floor(Date.now() / 1000) + 30 * 86400;
+  let n = 0;
+  for (const c of (res.cookies || [])) {
+    if (!/(^|\.)weixin\.qq\.com$/i.test(c.domain)) continue;
+    if (c.expires && c.expires > 0) continue;
+    const params = {
+      name: c.name, value: c.value, path: c.path || '/',
+      secure: !!c.secure, httpOnly: !!c.httpOnly, expires: later
+    };
+    // host-only cookie（domain 不带前导点）必须用 url 设置，否则会变成另一个域 cookie
+    if (String(c.domain).startsWith('.')) params.domain = c.domain;
+    else params.url = `https://${c.domain}${c.path || '/'}`;
+    if (c.sameSite) params.sameSite = c.sameSite;
+    try { await ctx.page.send('Network.setCookie', params); n++; } catch (e) { /* 个别失败忽略 */ }
+  }
+  return n;
 }
 
 /* ---------------- 入口 ---------------- */
@@ -411,10 +459,12 @@ const argv = process.argv.slice(2);
 const cmd = argv.find(a => !a.startsWith('--')) || 'status';
 const opts = {
   headless: !argv.includes('--show') && !argv.includes('--headed'),
-  keepOpen: argv.includes('--keep-open')
+  keepOpen: !argv.includes('--close'),
+  noLogin: argv.includes('--no-login')
 };
 const ti = argv.indexOf('--timeout');
-const loginTimeout = ti >= 0 ? Math.max(5, Number(argv[ti + 1] || 300)) * 1000 : 300000;
+const loginTimeout = ti >= 0 ? Math.max(5, Number(argv[ti + 1] || 240)) * 1000 : 240000;
+opts.loginTimeout = loginTimeout;
 
 (async () => {
   let code = 0;

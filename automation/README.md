@@ -86,15 +86,14 @@ node automation/import-history.js --dry    # 只打印计划
 ## 同步微信后台数据
 
 ```bash
-node automation/wechat-sync.js status   # 看登录态（0 已登录 / 2 未登录）
-node automation/wechat-sync.js login --qr   # 生成二维码，微信扫一次
-node automation/wechat-sync.js sync     # 后台导出 → 解析 → 重建看板
+node automation/wechat-sync.js status   # 0 有常驻浏览器且已登录 / 2 需要扫码
+node automation/wechat-sync.js sync     # 必要时出二维码 → 导出 → 解析 → 重建看板
 ```
 
 - 登录态保存在独立 Chrome 配置目录 `.wechat-profile/`，不保存账号密码。
-- `login --qr` 会把二维码截到 `.wechat-profile/qr.png`；有界面模式 `login --show` 只在用户自己的终端里可用（Agent 沙箱弹不出窗口）。
-- `sync` 默认无界面；失败时可 `sync --show` 手动点导出。
-- 导出文件要求是后台的 `.xls`（xlrd 不支持 `.xlsx`）；解压、解析、看板重建都在同一条命令里完成。
+- 未登录时 `sync` 把二维码截到 `.wechat-profile/qr.png` 并等待扫码，扫完自动继续。
+- 同步后浏览器留在后台以便复用登录态；`sync --close` 才会关闭。
+- 取数走后台的 `download_summary_tendency` 导出接口，拿到的 xls 由 `wechat/parse_trend.py` 解析（xlrd 已随仓库放在 `automation/vendor`）。
 
 ## 生成数据看板
 
