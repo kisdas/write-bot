@@ -489,6 +489,8 @@ function pickTopic(id){
   state.topic = state.topics.find(t=>t.id===id);
   state.id = '';
   state.drafts = {};
+  state.finalBody = '';
+  state.savedFiles = [];
   ['公众号','小红书','微头条'].forEach(p=>{
     state.drafts[p] = { title: state.topic.title, body: TEMPLATES[p](state.topic) };
   });
@@ -509,7 +511,6 @@ async function refreshTopics(){
 }
 function switchPlatform(p){
   if(p === state.platform) return;
-  syncBody();
   syncDraft();
   state.platform = p;
   loadDraft(p);
@@ -531,8 +532,7 @@ async function regenerate(){
   render();
 }
 function syncBody(){
-  const ed = document.getElementById('bodyEditor');
-  if(ed) state.body = ed.innerText;
+  // 正文通过 input 事件实时写回 state；这里只负责同步到当前平台草稿
   syncDraft();
 }
 function setTitle(v){
@@ -603,8 +603,7 @@ async function saveToWorkspace(force){
 
 /* ===== 发布归档 ===== */
 async function publishToWorkspace(){
-  const fe = document.getElementById('finalEditor');
-  if(fe){ state.finalBody = fe.innerText; state.body = fe.innerText; state.drafts[state.platform] = { title: state.title, body: state.body }; }
+  if(state.finalBody) state.body = state.finalBody;
   syncDraft();
   try{
     const res = await api('/api/publish', articlePayload(true));
@@ -670,9 +669,9 @@ function bindAfterRender(){
     titleInput.addEventListener('input',upd); upd();
   }
   const ed=document.getElementById('bodyEditor');
-  if(ed) ed.addEventListener('blur',()=>{ state.body=ed.innerText; syncDraft(); save(); });
+  if(ed) ed.addEventListener('input',()=>{ state.body=ed.innerText; syncDraft(); save(); });
   const fe=document.getElementById('finalEditor');
-  if(fe) fe.addEventListener('blur',()=>{ state.finalBody=fe.innerText; save(); });
+  if(fe) fe.addEventListener('input',()=>{ state.finalBody=fe.innerText; state.body=fe.innerText; syncDraft(); save(); });
 }
 
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
