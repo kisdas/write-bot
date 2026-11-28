@@ -54,7 +54,15 @@
 - 数据来自 `02_数据调研/后台数据/奶爸实说-近30天导出/`；手动重建命令为 `node automation/build-dashboard.js`。
 - 后台重新导出后：先替换 02 下对应 CSV，再运行一次命令即可刷新；页面是单文件，离线可开。
 
-## 七、升级预留
+## 七、同步微信后台数据
+
+- 说「同步微信数据」「去后台同步一下」触发技能 `wechat-sync`。
+- 首次要扫码：`node automation/wechat-sync.js login --qr` 会生成 `.wechat-profile/qr.png`，微信扫码一次即可；登录态只存在本机 `.wechat-profile/`（已 gitignore）。
+- 之后 `node automation/wechat-sync.js sync` 自动打开后台、导出近 30 天数据、解析 CSV、重建看板。
+- 后台页面变动导致自动点不到「导出」时，可在终端用 `sync --show` 打开有界面的浏览器手动点一下。
+- 详细规则见 `.dsh/skills/wechat-sync/SKILL.md`。
+
+## 八、升级预留
 
 后续新增能力（如多账号矩阵、视频脚本、数据复盘看板、自动发布对接）时：
 1. 先在本 README 增补阶段说明与目录；
