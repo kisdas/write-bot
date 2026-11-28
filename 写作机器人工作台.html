@@ -231,7 +231,7 @@ function localDate(){
 function previewId(){
   if(state.id) return state.id;
   const acc = String((state.topic||{}).account || '未署名').replace(/[\\/:*?"<>|\s]/g,'').slice(0,12);
-  const kw = String(state.title||'').replace(/[，。！？、：；,.!?:;'"“”‘’（）()【】\[\]…—\-\s]/g,'').slice(0,8);
+  const kw = String(state.title||'').replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g,'').slice(0,8);
   return `${localDate()}-${acc}-${kw || '未命名'}`;
 }
 

@@ -29,7 +29,7 @@ function safeName(s, max = 40) {
 
 /** 从标题里取关键词：去标点空格，取前 8 字 */
 function keywordOf(title) {
-  const cleaned = String(title || '').replace(/[，。！？、：；,.!?:;'"“”‘’（）()【】\[\]…—\-\s]/g, '');
+  const cleaned = String(title || '').replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '');
   return safeName(cleaned, 8) || '未命名';
 }
 

@@ -68,6 +68,21 @@ POST 请求必须带 `Content-Type: application/json`，且 `Origin` 只允许 `
 - `server.js`：零依赖 Node http 服务，路由、JSON 解析、来源校验。
 - `dsh-route.yml`：给 headless profile 打开账号凭证并指定 `deepseek-flash` 的路由补丁。
 
+## 同步历史数据
+
+```bash
+node automation/import-history.js          # 写入
+node automation/import-history.js --dry    # 只打印计划
+```
+
+从默认工作区（`~/Documents/deepseek-harness/default-workspace`）读取：
+
+- `wechat-archive/naiba-shishuo-stats/`：后台近 30 天导出 → `02_数据调研/后台数据/奶爸实说-近30天导出/`
+- `wx-format/posts/`：8 篇成稿 → `03_文稿/公众号/`，封面 → `04_插图素材/已生成/`
+- 发稿记录解析后 → `06_发布归档/已发布/` + `发布记录.csv`
+
+可重复执行：同一编号覆盖，台账按编号去重。`06_发布归档/历史同步说明.md` 记录本次同步范围和对应关系。
+
 ## 接入真实大模型（拿到 key 后）
 
 1. 打开 `config.js`，把 `llm.enabled` 改为 `true`，填 `apiBase / apiKey / model`。
