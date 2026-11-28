@@ -83,6 +83,16 @@ node automation/import-history.js --dry    # 只打印计划
 
 可重复执行：同一编号覆盖，台账按编号去重。`06_发布归档/历史同步说明.md` 记录本次同步范围和对应关系。
 
+## 生成数据看板
+
+```bash
+node automation/build-dashboard.js
+```
+
+读 `02_数据调研/后台数据/奶爸实说-近30天导出/*.csv`，生成 `07_数据看板/数据分析.html`（单文件）和 `数据快照.json`。页面结构在 `07_数据看板/模板.html`，脚本只负责注入数据。
+
+说「打开数据分析」时，工作区技能 `data-analysis` 会自动执行上面两条命令并打开页面。
+
 ## 接入真实大模型（拿到 key 后）
 
 1. 打开 `config.js`，把 `llm.enabled` 改为 `true`，填 `apiBase / apiKey / model`。
