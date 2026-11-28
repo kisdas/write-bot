@@ -5,7 +5,7 @@
  *   node tools/report.js          # 输出可读摘要
  *   node tools/report.js --json   # 输出聚合后的 JSON，便于二次分析
  *
- * 数据源：02_数据调研/后台数据/奶爸实说-近30天导出/*.csv
+ * 数据源：数据/后台数据/奶爸实说-近30天导出/*.csv
  * 口径：
  *   - 单篇阅读取 articles_30d.csv 里「传播渠道=全部」的行，避免渠道行重复计数；
  *   - 渠道构成取非「全部」的渠道行求和；
@@ -15,7 +15,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const DATA_DIR = path.join(ROOT, '02_数据调研/后台数据/奶爸实说-近30天导出');
+const DATA_DIR = path.join(ROOT, '数据/后台数据/奶爸实说-近30天导出');
 const JSON_MODE = process.argv.includes('--json');
 
 /* ---------- CSV ---------- */

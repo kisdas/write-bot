@@ -24,7 +24,7 @@ const HOME_DIR = path.join(PROFILE_DIR, 'home');
 const DL_DIR = path.join(PROFILE_DIR, 'downloads');
 const PORT = Number(process.env.WECHAT_CDP_PORT || 9335);
 const CHROME = process.env.WECHAT_CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const DATA_DIR = path.join(ROOT, '02_数据调研/后台数据/奶爸实说-近30天导出');
+const DATA_DIR = path.join(ROOT, '数据/后台数据/奶爸实说-近30天导出');
 const HOME_URL = 'https://mp.weixin.qq.com/';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -380,7 +380,7 @@ async function cmdSync(opts) {
     const file = await fetchExport(ctx.page, href);
     console.log('已获取：' + path.basename(file));
     importFile(file);
-    console.log('\n同步完成：02_数据调研/后台数据/ 已更新。');
+    console.log('\n同步完成：数据/后台数据/ 已更新。');
     return 0;
   } finally {
     await close(ctx, opts.keepOpen);

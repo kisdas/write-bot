@@ -31,7 +31,7 @@ node tools/wechat-sync.js sync --timeout 300
 2. 未登录时把二维码截到 `.wechat-profile/qr.png`，然后等扫码（默认 240 秒，可用 `--timeout` 调）。
 3. 用 `read_image` 把二维码展示给用户：微信扫，扫完在手机上点「确认登录」，扫完自动继续，不用重跑命令。
 4. 进入内容分析页，直接请求后台导出接口，拿到 xls。
-5. 解析成 `articles_30d.csv`、`daily_channel.csv`、`daily_share.csv`，写入 `02_数据调研/后台数据/奶爸实说-近30天导出/`。
+5. 解析成 `articles_30d.csv`、`daily_channel.csv`、`daily_share.csv`，写入 `数据/后台数据/奶爸实说-近30天导出/`。
 
 同步成功后直接看结论，不打开任何页面：
 
